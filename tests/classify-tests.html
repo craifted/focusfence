@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>classify tests</title></head>
+<body><pre id="out">running…</pre>
+<script type="module">
+import { matchRule, normalizePattern, guessCategory, groupHistory, suggestRules, hostFromUrl } from '../classify.js';
+const results = [];
+const eq = (name, got, want) => results.push({ name, pass: JSON.stringify(got) === JSON.stringify(want), got, want });
+
+const rules = { 'youtube.com': 'unsure', 'youtube.com/shorts': 'distraction', 'google.com': 'work',
+  'news.google.com': 'distraction', 'reddit.com': 'distraction' };
+eq('shorts page rule wins', matchRule(rules, 'https://www.youtube.com/shorts/abc')?.list, 'distraction');
+eq('shorts exact path', matchRule(rules, 'https://youtube.com/shorts')?.list, 'distraction');
+eq('watch falls back to site', matchRule(rules, 'https://www.youtube.com/watch?v=1')?.list, 'unsure');
+eq('no partial path match', matchRule(rules, 'https://youtube.com/shortsfoo')?.list, 'unsure');
+eq('subdomain rule beats parent', matchRule(rules, 'https://news.google.com/x')?.list, 'distraction');
+eq('subdomain inherits parent', matchRule(rules, 'https://docs.google.com/d')?.list, 'work');
+eq('old.reddit inherits', matchRule(rules, 'https://old.reddit.com/r/x')?.pattern, 'reddit.com');
+eq('m. prefix normalized', matchRule(rules, 'https://m.youtube.com/shorts/1')?.list, 'distraction');
+eq('lookalike not matched', matchRule(rules, 'https://notreddit.com/'), null);
+eq('non-http ignored', matchRule(rules, 'chrome://settings'), null);
+
+eq('normalize full url', normalizePattern('https://www.YouTube.com/Shorts/?x=1'), 'youtube.com/shorts');
+eq('normalize bare host', normalizePattern('reddit.com'), 'reddit.com');
+eq('normalize junk', normalizePattern('hello'), null);
+eq('normalize empty', normalizePattern('  '), null);
+
+eq('guess known', guessCategory('github.com'), 'work');
+eq('guess known subdomain', guessCategory('gist.github.com'), 'work');
+eq('guess explicit sub', guessCategory('news.google.com'), 'distraction');
+eq('guess keyword', guessCategory('randomgamesportal.io'), 'distraction');
+eq('guess edu', guessCategory('cs.stanford.edu'), 'work');
+eq('guess unknown', guessCategory('cooking-site.com'), null);
+eq('guess localhost', guessCategory('localhost'), 'work');
+
+const g = groupHistory([
+  { url: 'https://www.reddit.com/a', visitCount: 3 }, { url: 'https://reddit.com/b', visitCount: 2 },
+  { url: 'https://github.com/', visitCount: 10 }, { url: 'chrome://x', visitCount: 99 }]);
+eq('group merges www', g.map((x) => [x.host, x.visits]), [['github.com', 10], ['reddit.com', 5]]);
+eq('suggest adds shorts rule', suggestRules([{ host: 'youtube.com' }]), { 'youtube.com': 'unsure', 'youtube.com/shorts': 'distraction' });
+eq('shop amazon', guessCategory('amazon.com'), 'distraction');
+eq('shop amazon uk', guessCategory('www.amazon.co.uk'.replace('www.','')), 'distraction');
+eq('aws stays work', guessCategory('aws.amazon.com'), 'work');
+eq('shop walmart', guessCategory('walmart.com'), 'distraction');
+eq('shop taobao sub', guessCategory('item.taobao.com'), 'distraction');
+eq('shop keyword deals', guessCategory('bestdeals-now.com'), 'distraction');
+eq('suggest blocks shopping', suggestRules([{ host: 'target.com' }]), { 'target.com': 'distraction' });
+eq('brand nike', guessCategory('nike.com'), 'distraction');
+eq('brand lululemon shop sub', guessCategory('shop.lululemon.com'), 'distraction');
+eq('brand gucci', guessCategory('gucci.com'), 'distraction');
+eq('brand apple store', guessCategory('apple.com'), 'distraction');
+eq('apple developer stays work', guessCategory('developer.apple.com'), 'work');
+eq('apple support not blocked', guessCategory('support.apple.com'), 'unsure');
+eq('shopify storefront', guessCategory('cool-socks.myshopify.com'), 'distraction');
+eq('keyword beauty', guessCategory('glowbeautyco.com'), 'distraction');
+eq('travel booking', guessCategory('booking.com'), 'distraction');
+eq('travel airbnb sub', guessCategory('de.airbnb.com'), 'distraction');
+eq('travel airline', guessCategory('delta.com'), 'distraction');
+eq('travel keyword', guessCategory('cheapflights-now.com'), 'distraction');
+eq('tickets ticketmaster', guessCategory('ticketmaster.com'), 'distraction');
+eq('tickets stubhub', guessCategory('stubhub.com'), 'distraction');
+eq('google travel path rule', suggestRules([{ host: 'google.com' }]), { 'google.com': 'work', 'google.com/travel': 'distraction' });
+eq('google flights blocked', matchRule({ 'google.com': 'work', 'google.com/travel': 'distraction' }, 'https://www.google.com/travel/flights?q=x')?.list, 'distraction');
+eq('google search still work', matchRule({ 'google.com': 'work', 'google.com/travel': 'distraction' }, 'https://www.google.com/search?q=x')?.list, 'work');
+eq('gmail work', guessCategory('mail.google.com'), 'work');
+eq('outlook work', guessCategory('outlook.office.com'), 'work');
+eq('yahoo mail work', guessCategory('mail.yahoo.com'), 'work');
+eq('arxiv work', guessCategory('arxiv.org'), 'work');
+eq('arxiv sub work', guessCategory('export.arxiv.org'), 'work');
+eq('webmail keyword', guessCategory('webmail.myuni-example.org'), 'work');
+eq('dailymail not work', guessCategory('dailymail.co.uk'), 'distraction');
+eq('linkedin work', guessCategory('linkedin.com'), 'work');
+eq('wikipedia sub work', guessCategory('en.wikipedia.org'), 'work');
+eq('pubmed work', guessCategory('pubmed.ncbi.nlm.nih.gov'), 'work');
+eq('ieee explore work', guessCategory('ieeexplore.ieee.org'), 'work');
+eq('acm dl work', guessCategory('dl.acm.org'), 'work');
+eq('springer link work', guessCategory('link.springer.com'), 'work');
+eq('wiley library work', guessCategory('onlinelibrary.wiley.com'), 'work');
+eq('neurips proceedings work', guessCategory('proceedings.neurips.cc'), 'work');
+eq('pmlr work', guessCategory('proceedings.mlr.press'), 'work');
+eq('journal keyword', guessCategory('journalofsomething.org'), 'work');
+eq('hostFromUrl', hostFromUrl('https://www.Example.com/x'), 'example.com');
+
+const failed = results.filter((r) => !r.pass);
+document.getElementById('out').textContent =
+  `${results.length - failed.length}/${results.length} passed\n` +
+  failed.map((f) => `FAIL ${f.name}: got ${JSON.stringify(f.got)} want ${JSON.stringify(f.want)}`).join('\n');
+</script></body></html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FocusFence</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { width: 320px; }
+    main { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .brand { font-weight: 650; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .brand img { width: 20px; height: 20px; }
+    .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .chips button { padding: 12px 0; font-weight: 600; }
+    .chips button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+    .custom { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+    .custom input { width: 70px; padding: 6px 8px; }
+    .timer { font-size: 44px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; letter-spacing: -1px; }
+    .stats { text-align: center; font-size: 13px; color: var(--muted); }
+    .links { display: flex; justify-content: space-between; font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .confirm { display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; gap: 8px; }
+    .row button { flex: 1; }
+    .wide { width: 100%; }
+  </style>
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
