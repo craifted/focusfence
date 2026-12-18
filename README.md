@@ -4,8 +4,6 @@ A Chrome extension for people with ADHD. It builds your block list from your bro
 history, so you don't have to type in sites one by one, and it keeps you on work sites
 during focus sessions.
 
-![The setup screen: your most-visited sites sorted into Work, Distractions and Not sure yet](docs/screenshots/setup.png)
-
 ## Install (about 2 minutes)
 
 1. Download this repository: the green **Code** button → **Download ZIP** (then unzip it),
@@ -23,9 +21,16 @@ click the reload ↻ icon on FocusFence's card in `chrome://extensions`.
 
 ### 1. Setup: your lists, sorted for you
 
-FocusFence reads the last 90 days of your browsing history and groups it by site. Your
-60 most-visited sites are sorted into three lists, and you only fix the mistakes, by
-dragging a card or using its switch (screenshot above):
+Right after you install it, FocusFence offers to scan your browsing history. You can also
+start this from the toolbar icon.
+
+<img src="docs/screenshots/welcome.png" alt="The first-run popup with a Scan my browsing history button" width="322">
+
+It reads the last 90 days of your history and groups it by site. Your 60 most-visited
+sites are sorted into three lists, and you only fix the mistakes, by dragging a card or
+using its switch:
+
+<img src="docs/screenshots/setup.png" alt="The setup screen: your most-visited sites sorted into Work, Distractions and Not sure yet" width="880">
 
 - **Work**: always allowed.
 - **Distractions**: blocked during focus sessions.
@@ -40,7 +45,7 @@ Lists can also hold page rules, such as `youtube.com/shorts` = Distraction while
 Click the toolbar icon and pick 25, 50 or 90 minutes, or type your own length. While the
 session runs, the popup shows the time left and how many distracting visits were stopped.
 
-![The toolbar popup, before and during a focus session](docs/screenshots/popup.png)
+<img src="docs/screenshots/popup.png" alt="The toolbar popup, before and during a focus session" width="668">
 
 ### 3. Blocked sites: one click back, a pause to unblock
 
@@ -52,7 +57,7 @@ already open and single-page apps such as YouTube Shorts.
 - **Unblocking** takes a typed reason and a 10-second wait, so it's a decision rather than
   a reflex. Then pick: just this page, 10 minutes, or the rest of the session.
 
-<img src="docs/screenshots/blocked.png" alt="The blocked page, with the unblock form open" width="560">
+<img src="docs/screenshots/blocked.png" alt="The blocked page, with the unblock form open" width="586">
 
 ### 4. New sites: one question, then it's sorted
 
@@ -63,7 +68,7 @@ corner asks which list it belongs on. Its best guess is highlighted.
   that site) is blocked right away. With no session running, it's saved for the next one.
 - **×** means "ask me later" and waits an hour before asking about that site again.
 
-<img src="docs/screenshots/site-question.png" alt="The corner card asking which list a new site belongs on" width="400">
+<img src="docs/screenshots/site-question.png" alt="The corner card asking which list a new site belongs on" width="386">
 
 ### 5. Session review
 
@@ -71,7 +76,7 @@ When the session ends, a review opens with your focus time and where it went. Yo
 on new sites, on "not sure" sites you spent time on, and on anything you unblocked:
 one tap each.
 
-<img src="docs/screenshots/review.png" alt="The session review page" width="700">
+<img src="docs/screenshots/review.png" alt="The session review page" width="762">
 
 ## Default lists
 
