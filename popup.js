@@ -1,6 +1,7 @@
 // Toolbar popup: start a focus session, see time left, end early, and a glance at today.
 import { describeSite } from './categories.js';
 import { send, el, LIST_LABELS } from './ui.js';
+import { t, tn } from './i18n.js';
 import { activityKey, dayKey, duration, LIST_ORDER, period, share, summarize } from './stats.js';
 
 const app = document.getElementById('app');
@@ -33,10 +34,10 @@ function today(day, rules, siteInfo, trackTime) {
       el('p', { class: 'stats' }, trackTime ? 'No time recorded yet today.' : 'Time recording is off.'));
   }
   return part(
-    el('div', { class: 'today' }, el('h2', {}, 'Today'), el('span', {}, `${duration(totals.total)} of browsing`)),
+    el('div', { class: 'today' }, el('h2', {}, 'Today'), el('span', {}, t('{x} of browsing', { x: duration(totals.total) }))),
     el('div', { class: 'split' }, LIST_ORDER.filter((l) => totals[l]).map((l) => el('i', { 'data-mark': l, style: `flex:${totals[l]}` }))),
     el('div', { class: 'legend' }, LIST_ORDER.filter((l) => totals[l]).map((l) =>
-      el('span', {}, el('i', { 'data-mark': l }), `${LIST_LABELS[l].title} ${share(totals[l], totals.total)}%`))));
+      el('span', {}, el('i', { 'data-mark': l }), `${t(LIST_LABELS[l].title)} ${share(totals[l], totals.total)}%`))));
 }
 
 function clock(ms) {
@@ -77,7 +78,7 @@ async function render() {
       part(el('h2', {}, 'Start a focus session'),
       el('div', { class: 'chips' },
         [[25, 'quick'], [50, 'deep work'], [90, 'long']].map(([m, label]) =>
-          el('button', { onclick: () => start(m) }, `${m} min`, el('small', {}, label)))),
+          el('button', { onclick: () => start(m) }, t('{n} min', { n: m }), el('small', {}, label)))),
       el('form', {
         class: 'custom',
         onsubmit: (e) => {
@@ -86,7 +87,7 @@ async function render() {
           start(m);
         },
       }, 'Or', custom, 'minutes', el('button', { type: 'submit' }, 'Start')),
-      el('p', { class: 'stats' }, `${blockedCount} sites will be blocked.`)),
+      el('p', { class: 'stats' }, tn(blockedCount, '{n} site will be blocked.', '{n} sites will be blocked.'))),
       today(day, rules, siteInfo, trackTime),
       links(),
     );
@@ -103,7 +104,7 @@ async function render() {
 
   const endArea = confirmingEnd
     ? el('div', { class: 'confirm' },
-        el('p', { class: 'muted' }, `End now? You have ${Math.ceil((session.endsAt - Date.now()) / 60000)} minutes left.`),
+        el('p', { class: 'muted' }, t('End now? You have {n} minutes left.', { n: Math.ceil((session.endsAt - Date.now()) / 60000) })),
         el('div', { class: 'two' },
           el('button', { class: 'primary', onclick: () => { confirmingEnd = false; render(); } }, 'Keep going'),
           el('button', { onclick: async () => { confirmingEnd = false; await send({ type: 'end' }); window.close(); } }, 'End session')))
@@ -114,7 +115,7 @@ async function render() {
     part(el('p', { class: 'stats center' }, 'Focus session running'),
     timerEl,
     el('p', { class: 'stats center' },
-      `${blockedCount} sites blocked · ${session.blocked.length} ${session.blocked.length === 1 ? 'visit' : 'visits'} stopped`),
+      tn(session.blocked.length, '{a} sites blocked · {n} visit stopped', '{a} sites blocked · {n} visits stopped', { a: blockedCount })),
     endArea),
     today(day, rules, siteInfo, trackTime),
     links(),

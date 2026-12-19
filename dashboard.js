@@ -5,8 +5,9 @@ import { mountShell } from './shell.js';
 import { asTable, heatLegend, heatmap, listLegend, splitBar, splitRows, stackedColumns } from './charts.js';
 import {
   addDays, count, dayKey, duration, findings, hourLabel, longDay, panorama, period, sessionsIn, share,
-  shiftPeriod, shortDay, summarize, visitsText, weekday, weekdayName,
+  monthShort, shiftPeriod, shortDay, summarize, visitsText, weekday, weekdayName, weekdayShort, whenBefore,
 } from './stats.js';
+import { t, tn } from './i18n.js';
 import { DAYS, loadActivity, loadVisits } from './visits.js';
 
 const WEEKS = 13;
@@ -45,10 +46,10 @@ function controls(p) {
   return el('div', { class: 'controls' },
     picker([['day', 'Day'], ['week', 'Week'], ['month', 'Month']], mode, (m) => go({ mode: m }), 'Period'),
     el('div', { class: 'stepper' },
-      step('‹', `Previous ${mode}`, shiftPeriod(p, -1), p.days[0] <= oldest),
+      step('‹', 'Previous', shiftPeriod(p, -1), p.days[0] <= oldest),
       el('strong', {}, p.label),
-      step('›', `Next ${mode}`, shiftPeriod(p, 1), isNow)),
-    isNow ? null : el('button', { onclick: () => go({ anchor: today }) }, mode === 'day' ? 'Today' : `This ${mode}`),
+      step('›', 'Next', shiftPeriod(p, 1), isNow)),
+    isNow ? null : el('button', { onclick: () => go({ anchor: today }) }, { day: 'Today', week: 'This week', month: 'This month' }[mode]),
     picker([['visits', 'Visits'], ['time', 'Time']], unit, (u) => go({ unit: u }), 'Measure'));
 }
 
@@ -57,11 +58,13 @@ function tile(label, value, detail) {
     el('div', { class: 'l' }, label), el('div', { class: 'n' }, value), el('div', { class: 'd' }, detail));
 }
 
-function change(s, list) {
-  if (!s.before.total) return `nothing recorded ${s.period.beforeName}`;
-  const was = share(s.before[list], s.before.total);
-  return `${was}% ${s.running ? 'at this point ' : ''}${s.period.beforeName}`;
+// "1,241 at this point the week before"
+function versus(s, value) {
+  return s.before.total
+    ? t('{x} {when}', { x: value, when: whenBefore(s) })
+    : t('nothing recorded {when}', { when: t(s.period.beforeName) });
 }
+const change = (s, list) => versus(s, `${share(s.before[list], s.before.total)}%`);
 
 const MARKS = { good: '✓', watch: '!', flat: '=' };
 
@@ -71,12 +74,13 @@ function glance(s) {
   const found = findings(s, unit, ENOUGH[unit]);
   return block({ title: 'At a glance', sub: s.period.label },
     el('div', { class: 'tiles' },
-      tile(unit === 'time' ? 'Browsing time' : 'Page visits', f(s.totals.total),
-        s.before.total ? `${f(s.before.total)} ${s.running ? 'at this point ' : ''}${s.period.beforeName}` : `nothing recorded ${s.period.beforeName}`),
+      tile(unit === 'time' ? 'Browsing time' : 'Page visits', f(s.totals.total), versus(s, f(s.before.total))),
       tile('Work', `${share(s.totals.work, s.totals.total)}%`, change(s, 'work')),
       tile('Distractions', `${share(s.totals.distraction, s.totals.total)}%`, change(s, 'distraction')),
       tile('Focus sessions', duration(sessions.ms),
-        sessions.count ? `${sessions.count} ${sessions.count === 1 ? 'session' : 'sessions'}, ${sessions.blocked} distracting visits stopped` : 'none in this period')),
+        sessions.count
+          ? tn(sessions.count, '{n} session, {m} distracting visits stopped', '{n} sessions, {m} distracting visits stopped', { m: sessions.blocked })
+          : 'none in this period')),
     found.length
       ? el('ul', { class: 'found' }, found.map((x) => el('li', { class: x.kind }, el('i', { 'aria-hidden': 'true' }, MARKS[x.kind]), x.text)))
       : el('p', { class: 'empty', style: 'margin-top:10px' }, 'Not enough recorded here yet to point out patterns.'));
@@ -87,8 +91,8 @@ function overTime(s) {
   const day = mode === 'day';
   const buckets = s.buckets.map((b) => ({
     ...b,
-    label: day ? hourLabel(b.hour) : mode === 'week' ? `${weekdayName(weekday(b.day)).slice(0, 3)} ${Number(b.day.slice(8))}` : String(Number(b.day.slice(8))),
-    title: day ? `${hourLabel(b.hour)} to ${hourLabel(b.hour + 1)}` : longDay(b.day),
+    label: day ? hourLabel(b.hour) : mode === 'week' ? `${weekdayShort(weekday(b.day))} ${Number(b.day.slice(8))}` : String(Number(b.day.slice(8))),
+    title: day ? t('{from} to {to}', { from: hourLabel(b.hour), to: hourLabel(b.hour + 1) }) : longDay(b.day),
     onPick: day || !b.total ? null : () => go({ mode: 'day', anchor: b.day }),
   }));
   return block({
@@ -97,7 +101,7 @@ function overTime(s) {
     end: listLegend(),
   },
   stackedColumns(buckets, { unit, format: f, labelEvery: day ? 3 : 1 }),
-  asTable([day ? 'Hour' : 'Day', 'Work', 'Distractions', 'Not sure yet', 'Total'],
+  asTable([day ? 'Hour' : 'Date', 'Work', 'Distractions', 'Not sure yet', 'Total'],
     buckets.filter((b) => b.total).map((b) => [b.title, ...[b.work, b.distraction, b.unsure, b.total].map(shortFormat())])));
 }
 
@@ -107,14 +111,14 @@ function rhythm(s) {
   for (let h = 0; h < 24; h++) {
     for (let d = 0; d < 7; d++) {
       const v = s.rhythm[d][h];
-      cells.push({ col: h, row: d, value: v.total, title: `${weekdayName(d)}, ${hourLabel(h)} to ${hourLabel(h + 1)}`, rows: splitRows(v, f) });
+      cells.push({ col: h, row: d, value: v.total, title: `${weekdayName(d)} ${t('{from} to {to}', { from: hourLabel(h), to: hourLabel(h + 1) })}`, rows: splitRows(v, f) });
     }
   }
   const hours = Object.fromEntries([0, 3, 6, 9, 12, 15, 18, 21].map((h) => [h, hourLabel(h)]));
-  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, weekdayName(d).slice(0, 3)]));
+  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, weekdayShort(d)]));
   return block({ title: 'Your rhythm', sub: 'Which hours of which days you browse most.', end: heatLegend() },
     heatmap(cells, { cols: 24, rows: 7, colLabels: hours, rowLabels: days }),
-    asTable(['Day', ...Array.from({ length: 24 }, (_, h) => hourLabel(h))],
+    asTable(['Weekday', ...Array.from({ length: 24 }, (_, h) => hourLabel(h))],
       s.rhythm.map((row, d) => [weekdayName(d), ...row.map((v) => (v.total ? shortFormat()(v.total) : '·'))])));
 }
 
@@ -136,11 +140,11 @@ function categories(s) {
       el('h3', {}, g.name, el('span', {}, `${share(g.total, s.totals.total)}%`)),
       g.cats.map((c) => el('div', { class: 'bar-row' },
         el('span', { title: CATEGORIES[c.cat].label }, g.id === 'other' ? 'Other sites' : CATEGORIES[c.cat].label),
-        splitBar(c, max, CATEGORIES[c.cat].label, f),
+        splitBar(c, max, t(CATEGORIES[c.cat].label), f),
         el('span', {}, shortFormat()(c.total)))))),
     waiting
       ? el('div', { class: 'foot' },
-          el('span', { class: 'muted small' }, `${count(waiting)} ${waiting === 1 ? 'site has' : 'sites have'} no category yet.`),
+          el('span', { class: 'muted small' }, tn(waiting, '{n} site has no category yet.', '{n} sites have no category yet.', { n: count(waiting) })),
           el('a', { href: 'lists.html#ai' }, 'Sort them with AI'))
       : null);
 }
@@ -152,16 +156,16 @@ function topSites(s) {
     el('div', { class: 'rows' }, shown.map((x) =>
       el('div', { class: 'row site' },
         el('img', { src: favicon(x.host), alt: '' }),
-        el('span', { class: 'name', title: `${x.host}: ${CATEGORIES[x.cat].label}` }, x.host),
+        el('span', { class: 'name', title: `${x.host}: ${t(CATEGORIES[x.cat].label)}` }, x.host),
         el('span', { class: 'amount' }, shortFormat()(x.total)),
         segmented(x.list, async (to) => {
           saved.rules[x.host] = to;
           await send({ type: 'setRules', rules: { [x.host]: to } });
           render();
-        }, `List for ${x.host}`)))),
+        }, t('List for {x}', { x: x.host }))))),
     s.sites.length > SITES_SHOWN
       ? el('div', { class: 'foot' },
-          el('span', { class: 'muted small' }, `${count(s.sites.length)} sites in all`),
+          el('span', { class: 'muted small' }, t('{n} sites in all', { n: count(s.sites.length) })),
           el('button', { class: 'link', onclick: () => { allSites = !allSites; render(); } }, allSites ? 'Show fewer' : 'Show more'))
       : null);
 }
@@ -172,7 +176,7 @@ function panoramaBlock(p) {
   const months = {};
   days.forEach((d, i) => {
     const firstWeek = i === 0 && Number(d.key.slice(8)) <= 21;
-    if (Number(d.key.slice(8)) === 1 || firstWeek) months[Math.floor(i / 7)] = shortDay(d.key).split(' ')[0];
+    if (Number(d.key.slice(8)) === 1 || firstWeek) months[Math.floor(i / 7)] = monthShort(d.key);
   });
   const cells = days.map((d, i) => ({
     col: Math.floor(i / 7), row: i % 7, value: d.total, skip: d.future, title: longDay(d.key),
@@ -180,30 +184,30 @@ function panoramaBlock(p) {
   }));
   const past = days.filter((d) => !d.future);
   const weeks = Array.from({ length: WEEKS }, (_, w) => {
-    const b = { label: shortDay(days[w * 7].key), title: `Week of ${shortDay(days[w * 7].key)}`, total: 0, work: 0, distraction: 0, unsure: 0 };
+    const b = { label: shortDay(days[w * 7].key), title: t('Week of {x}', { x: shortDay(days[w * 7].key) }), total: 0, work: 0, distraction: 0, unsure: 0 };
     for (const d of days.slice(w * 7, w * 7 + 7)) for (const k of ['total', 'work', 'distraction', 'unsure']) b[k] += d[k];
     b.onPick = () => go({ mode: 'week', anchor: days[w * 7].key });
     return b;
   });
-  return block({ title: `The last ${WEEKS} weeks`, sub: 'Click a day or a week to open it. Outlined days are the period below.', end: heatLegend() },
+  return block({ title: t('The last {n} weeks', { n: WEEKS }), sub: 'Click a day or a week to open it. Outlined days are the period below.', end: heatLegend() },
     el('div', { class: 'wide' },
       el('div', {}, heatmap(cells, {
-        cols: WEEKS, rows: 7, square: true, maxCell: 24, colLabels: months, rowLabels: { 0: 'Mon', 2: 'Wed', 4: 'Fri', 6: 'Sun' },
+        cols: WEEKS, rows: 7, square: true, maxCell: 24, colLabels: months, rowLabels: Object.fromEntries([0, 2, 4, 6].map((d) => [d, weekdayShort(d)])),
       })),
       el('div', {}, stackedColumns(weeks, { unit, format: f, height: 186 }))),
     el('div', { class: 'foot' }, el('span'), listLegend()),
-    asTable(['Day', 'Work', 'Distractions', 'Not sure yet', 'Total'],
+    asTable(['Date', 'Work', 'Distractions', 'Not sure yet', 'Total'],
       past.filter((d) => d.total).reverse().map((d) => [longDay(d.key), ...[d.work, d.distraction, d.unsure, d.total].map(shortFormat())])));
 }
 
 // ---------- Page ----------
 
 function note() {
-  if (unit === 'visits') return `Visits come from Chrome's history on this computer, which goes back ${DAYS} days.`;
+  if (unit === 'visits') return t("Visits come from Chrome's history on this computer, which goes back {n} days.", { n: DAYS });
   if (!saved.trackTime) return 'Time recording is off. You can turn it on in Settings.';
   const first = Object.keys(records.time).sort()[0];
   return first
-    ? `Time is recorded while a site is in front and you're active, since ${shortDay(first)}.`
+    ? t("Time is recorded while a site is in front and you're active, since {x}.", { x: shortDay(first) })
     : 'FocusFence has just started recording time. Check back later today, or look at Visits.';
 }
 

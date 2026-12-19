@@ -1,4 +1,13 @@
 // Small UI helpers shared by the extension's pages.
+import { loadLang, t, translatePage } from './i18n.js';
+
+// Every page imports this file, so the language is ready before anything is drawn.
+await loadLang();
+translatePage();
+// Follow a language change made in Settings (but don't throw away unsaved first-run choices).
+globalThis.chrome?.storage?.onChanged.addListener((c) => {
+  if (c.lang && !new URLSearchParams(location.search).has('setup')) location.reload();
+});
 
 export const LIST_LABELS = {
   work: { short: 'Work', title: 'Work', sub: 'Always allowed.' },
@@ -15,6 +24,10 @@ export function favicon(pattern) {
   return chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=32`);
 }
 
+const TRANSLATED = new Set(['title', 'placeholder', 'aria-label']);
+
+// Builds an element. Fixed text and labels are translated here; text with numbers or names in it
+// goes through t() where it is written.
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -22,11 +35,11 @@ export function el(tag, attrs = {}, ...children) {
     if (k === 'class') node.className = v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (k === 'dataset') Object.assign(node.dataset, v);
-    else node.setAttribute(k, v === true ? '' : v);
+    else node.setAttribute(k, v === true ? '' : TRANSLATED.has(k) ? t(v) : v);
   }
   for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
-    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    node.append(c instanceof Node ? c : document.createTextNode(t(String(c))));
   }
   return node;
 }

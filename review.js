@@ -2,7 +2,8 @@
 import { matchRule } from './classify.js';
 import { send, favicon, el, segmented, block, pageHead } from './ui.js';
 import { mountShell } from './shell.js';
-import { duration, longDay, dayKey, shortDay } from './stats.js';
+import { clockTime, duration, longDay, dayKey, shortDay } from './stats.js';
+import { t } from './i18n.js';
 
 const SCOPE_LABELS = { page: 'that page only', '10min': '10 minutes', always: 'rest of session' };
 const main = el('main', { class: 'page narrow' });
@@ -22,10 +23,8 @@ function row(item) {
     el('img', { src: favicon(item.pattern), alt: '' }),
     el('span', { class: 'name', title: item.pattern }, item.pattern, item.note ? el('span', { class: 'tag' }, item.note) : null),
     item.ms !== undefined ? el('span', { class: 'amount' }, duration(item.ms)) : null,
-    segmented(rules[item.pattern], (to) => pick(item.pattern, to), `List for ${item.pattern}`));
+    segmented(rules[item.pattern], (to) => pick(item.pattern, to), t('List for {x}', { x: item.pattern })));
 }
-
-const clockTime = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 function stats(items) {
   return el('div', { class: 'stats' }, items.map(([n, l]) =>
@@ -56,7 +55,7 @@ function lastSession() {
   return [
     block({
       title: last.early ? 'Last session, ended early' : 'Last session',
-      sub: `${longDay(dayKey(last.startedAt))}, ${clockTime(last.startedAt)} to ${clockTime(last.endedAt)}`,
+      sub: `${longDay(dayKey(last.startedAt))} ${t('{from} to {to}', { from: clockTime(last.startedAt), to: clockTime(last.endedAt) })}`,
     }, stats([
       [duration(last.endedAt - last.startedAt), 'Focus time'],
       [String(last.blocked.length), 'Distracting visits stopped'],
@@ -77,7 +76,7 @@ function pastSessions() {
           el('thead', {}, el('tr', {}, ['When', 'Focus time', 'Visits stopped', 'Unblocked'].map((h) => el('th', { scope: 'col' }, h)))),
           el('tbody', {}, past.map((s) => el('tr', {},
             el('td', {}, `${shortDay(dayKey(s.startedAt))}, ${clockTime(s.startedAt)}`),
-            el('td', {}, duration(s.endedAt - s.startedAt) + (s.early ? ' (ended early)' : '')),
+            el('td', {}, duration(s.endedAt - s.startedAt) + (s.early ? t(' (ended early)') : '')),
             el('td', {}, String(s.blocked)), el('td', {}, String(s.unblocks)))))))
       : el('p', { class: 'empty' }, 'Sessions you finish from now on are listed here.'));
 }
@@ -86,7 +85,7 @@ function reasonList() {
   if (!reasons.length) return null;
   return block({ title: 'Why you unblocked things', sub: 'Your own reasons. Handy for spotting sites that should be on the Work list.' },
     el('ul', { class: 'reasons' }, reasons.slice(0, 20).map((r) =>
-      el('li', {}, `“${r.reason}” `, el('span', { class: 'muted' }, `${r.pattern}, ${SCOPE_LABELS[r.scope] || r.scope}`),
+      el('li', {}, `“${r.reason}” `, el('span', { class: 'muted' }, `${r.pattern}, ${t(SCOPE_LABELS[r.scope] || r.scope)}`),
         el('span', { class: 'when' }, `${shortDay(dayKey(r.at))}, ${clockTime(r.at)}`)))));
 }
 

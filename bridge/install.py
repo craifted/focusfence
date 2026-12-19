@@ -78,7 +78,8 @@ def uninstall(folders):
 def install(folders, ids):
     os.makedirs(APP_DIR, exist_ok=True)
     program = os.path.join(APP_DIR, "focusfence_ai.py")
-    shutil.copyfile(os.path.join(HERE, "focusfence_ai.py"), program)
+    for name in ("focusfence_ai.py", "prompt.txt", "dsh-no-tools.yml"):
+        shutil.copyfile(os.path.join(HERE, name), os.path.join(APP_DIR, name))
     with open(os.path.join(APP_DIR, "config.json"), "w", encoding="utf-8") as f:
         json.dump({"path": terminal_path()}, f, indent=2)
     # Chrome needs something it can run directly. This also pins the Python used right now.

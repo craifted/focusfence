@@ -3,6 +3,8 @@
 // Both measures share one shape: { '2026-12-18': { 'github.com': { 9: 12, 10: 3 } } }
 // (day -> site -> hour of day -> number). The number is visits, or milliseconds for time.
 
+import { isZh, locale, t } from './i18n.js';
+
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const LIST_ORDER = ['work', 'distraction', 'unsure'];
 
@@ -27,15 +29,18 @@ export function addDays(key, n) {
 }
 
 export const weekday = (key) => (dayDate(key).getDay() + 6) % 7; // Monday = 0
-export const weekdayName = (i) => DAY_NAMES[i];
+export const weekdayName = (i) => t(DAY_NAMES[i]);
+export const weekdayShort = (i) => t(DAY_NAMES[i].slice(0, 3));
 
 function daysFrom(start, count) {
   return Array.from({ length: count }, (_, i) => addDays(start, i));
 }
 
-const fmt = (key, options) => dayDate(key).toLocaleDateString('en-US', options);
+const fmt = (key, options) => dayDate(key).toLocaleDateString(locale(), options);
 export const longDay = (key) => fmt(key, { weekday: 'long', month: 'long', day: 'numeric' });
 export const shortDay = (key) => fmt(key, { month: 'short', day: 'numeric' });
+export const monthShort = (key) => fmt(key, { month: 'short' });
+export const clockTime = (at) => new Date(at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
 // The day, week (Monday to Sunday) or month that contains `anchor`, and the one before it.
 export function period(mode, anchor) {
@@ -149,9 +154,13 @@ export function summarize(data, p, describe, now = Date.now()) {
 export const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
 export function hourLabel(h) {
-  const n = ((h + 24) % 24);
+  if (isZh()) return `${pad(h)}:00`;
+  const n = h % 24;
   return `${n % 12 || 12} ${n < 12 ? 'AM' : 'PM'}`;
 }
+
+// "at this point the week before" while the period is still running, else "the week before".
+export const whenBefore = (s) => t(s.running ? `at this point ${s.period.beforeName}` : s.period.beforeName);
 
 // The stretch of `size` hours in a row holding the most of one list.
 function peak(hours, list, size) {
@@ -168,29 +177,48 @@ function peak(hours, list, size) {
 export function findings(s, unit, enough) {
   if (s.totals.total < enough) return [];
   const out = [];
-  const noun = unit === 'time' ? 'time' : 'visits';
-  const d = share(s.totals.distraction, s.totals.total);
+  const time = unit === 'time';
+  const a = share(s.totals.distraction, s.totals.total);
   if (s.before.total >= enough) {
-    const was = share(s.before.distraction, s.before.total);
-    const diff = d - was;
-    const when = s.running ? `at this point ${s.period.beforeName}` : s.period.beforeName;
-    out.push(Math.abs(diff) < 3
-      ? { kind: 'flat', text: `Distractions took ${d}% of your ${noun}, about the same as ${when}.` }
-      : { kind: diff < 0 ? 'good' : 'watch', text: `Distractions took ${d}% of your ${noun}, ${diff < 0 ? 'down' : 'up'} from ${was}% ${when}.` });
+    const b = share(s.before.distraction, s.before.total);
+    const values = { a, b, when: whenBefore(s) };
+    if (Math.abs(a - b) < 3) {
+      out.push({ kind: 'flat', text: t(time
+        ? 'Distractions took {a}% of your time, about the same as {when}.'
+        : 'Distractions took {a}% of your visits, about the same as {when}.', values) });
+    } else if (a < b) {
+      out.push({ kind: 'good', text: t(time
+        ? 'Distractions took {a}% of your time, down from {b}% {when}.'
+        : 'Distractions took {a}% of your visits, down from {b}% {when}.', values) });
+    } else {
+      out.push({ kind: 'watch', text: t(time
+        ? 'Distractions took {a}% of your time, up from {b}% {when}.'
+        : 'Distractions took {a}% of your visits, up from {b}% {when}.', values) });
+    }
   }
   if (s.totals.distraction > 0) {
     const p = peak(s.hours, 'distraction', 2);
-    const part = share(p.n, s.totals.distraction);
-    if (part >= 20) {
-      out.push({ kind: 'watch', text: `${hourLabel(p.start)} to ${hourLabel(p.start + 2)} is when you drift most: ${part}% of distracting ${noun}. Try a focus session then.` });
+    const n = share(p.n, s.totals.distraction);
+    if (n >= 20) {
+      out.push({ kind: 'watch', text: t(time
+        ? '{from} to {to} is when you drift most: {n}% of distracting time. Try a focus session then.'
+        : '{from} to {to} is when you drift most: {n}% of distracting visits. Try a focus session then.',
+      { from: hourLabel(p.start), to: hourLabel(p.start + 2), n }) });
     }
     const top = s.sites.find((x) => x.list === 'distraction');
-    const topPart = share(top.total, s.totals.distraction);
-    if (topPart >= 25) out.push({ kind: 'watch', text: `${top.host} alone was ${topPart}% of your distracting ${noun}.` });
+    const topShare = share(top.total, s.totals.distraction);
+    if (topShare >= 25) {
+      out.push({ kind: 'watch', text: t(time
+        ? '{site} alone was {n}% of your distracting time.'
+        : '{site} alone was {n}% of your distracting visits.', { site: top.host, n: topShare }) });
+    }
   }
   if (s.totals.work > 0) {
     const p = peak(s.hours, 'work', 3);
-    out.push({ kind: 'good', text: `${hourLabel(p.start)} to ${hourLabel(p.start + 3)} is your strongest work stretch: ${share(p.n, s.totals.work)}% of work ${noun}.` });
+    out.push({ kind: 'good', text: t(time
+      ? '{from} to {to} is your strongest work stretch: {n}% of work time.'
+      : '{from} to {to} is your strongest work stretch: {n}% of work visits.',
+    { from: hourLabel(p.start), to: hourLabel(p.start + 3), n: share(p.n, s.totals.work) }) });
   }
   return out.slice(0, 4);
 }
@@ -225,10 +253,11 @@ export function sessionsIn(log, p) {
 
 export function duration(ms) {
   const m = Math.round(ms / 60000);
-  if (m < 1) return ms > 0 ? '<1 min' : '0 min';
-  if (m < 60) return `${m} min`;
-  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+  if (m < 1) return ms > 0 ? t('<1 min') : t('{n} min', { n: 0 });
+  if (m < 60) return t('{n} min', { n: m });
+  const h = Math.floor(m / 60);
+  return m % 60 ? t('{h} h {n} min', { h, n: m % 60 }) : t('{h} h', { h });
 }
 
 export const count = (n) => n.toLocaleString('en-US');
-export const visitsText = (n) => `${count(n)} ${n === 1 ? 'visit' : 'visits'}`;
+export const visitsText = (n) => t(n === 1 ? '{n} visit' : '{n} visits', { n: count(n) });

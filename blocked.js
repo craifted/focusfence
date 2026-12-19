@@ -1,6 +1,7 @@
 // The page shown instead of a blocked site. Going back is one click; unblocking takes
 // a reason and a 10-second pause, so it's a decision rather than a reflex.
 import { send, favicon } from './ui.js';
+import { t, tn } from './i18n.js';
 
 const WAIT_SECONDS = 10;
 const params = new URLSearchParams(location.search);
@@ -18,17 +19,17 @@ let countdown = null;
 function leftText() {
   if (!endsAt) return '';
   const mins = Math.max(0, Math.ceil((endsAt - Date.now()) / 60000));
-  return `${mins} ${mins === 1 ? 'minute' : 'minutes'} left in this session.`;
+  return tn(mins, '{n} minute left in this session.', '{n} minutes left in this session.');
 }
 
 async function refresh() {
   const { session } = await chrome.storage.local.get({ session: null });
   if (!session || Date.now() >= session.endsAt) {
     // Session ended while this page was open: just let them through.
-    document.querySelector('h1').textContent = 'Your focus session is over';
-    $('left').textContent = 'Nice work.';
+    document.querySelector('h1').textContent = t('Your focus session is over');
+    $('left').textContent = t('Nice work.');
     $('need').hidden = true;
-    $('back').textContent = `Continue to ${pattern || 'the site'}`;
+    $('back').textContent = t('Continue to {x}', { x: pattern || t('the site') });
     $('back').onclick = () => location.replace(url);
     return false;
   }
@@ -54,12 +55,12 @@ function updateButton() {
   const go = $('go');
   if (waitLeft > 0) {
     go.disabled = true;
-    go.textContent = `Unblock (wait ${waitLeft}s)`;
-    $('hint').textContent = 'Take a breath. Is this really the next step of your task?';
+    go.textContent = t('Unblock (wait {n}s)', { n: waitLeft });
+    $('hint').textContent = t('Take a breath. Is this really the next step of your task?');
   } else {
     go.disabled = !reasonOk;
-    go.textContent = 'Unblock';
-    $('hint').textContent = reasonOk ? '' : 'Write a few words about why you need it.';
+    go.textContent = t('Unblock');
+    $('hint').textContent = reasonOk ? '' : t('Write a few words about why you need it.');
   }
 }
 

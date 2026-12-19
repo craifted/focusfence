@@ -5,6 +5,9 @@
 import * as S from '../stats.js';
 import * as C from '../categories.js';
 import { ticks, heatSteps } from '../charts.js';
+import { activeTool } from '../ai-panel.js';
+import { ZH } from '../zh.js';
+import { setLang, t, tn } from '../i18n.js';
 
 const results = [];
 const eq = (name, got, want) => results.push({ name, pass: JSON.stringify(got) === JSON.stringify(want), got, want });
@@ -95,6 +98,26 @@ eq('Not sure sites get one more try, your own categories are left alone', C.site
   { 'old.com': ai(null), 'tried.com': { ...ai(null), round: 2 }, 'mine.com': { cat: 'games', by: 'you' }, 'done.com': ai('work') },
   { 'youtube.com': 'unsure', 'old.com': 'unsure', 'tried.com': 'unsure', 'mine.com': 'unsure', 'done.com': 'work' }), ['youtube.com', 'old.com']);
 eq('AI answers are marked as tried', C.sitesForAi(['a.com'], C.cleanAiResults(['a.com'], [{ host: 'a.com', category: 'other', list: 'unsure' }]), { 'a.com': 'unsure' }), []);
+
+// Which AI Automatic uses
+const pick = (tools, aiKeys = {}, aiTool = 'auto') => activeTool({ aiStatus: { ok: true, tools }, aiKeys, aiTool });
+eq('only Qwen installed', pick([{ id: 'qwen', signedIn: true }]), 'qwen');
+eq('signed in beats maybe signed in', pick([{ id: 'dsh', signedIn: null }, { id: 'qwen', signedIn: true }]), 'qwen');
+eq('maybe signed in is better than nothing', pick([{ id: 'claude', signedIn: false }, { id: 'qwen', signedIn: null }]), 'qwen');
+eq('a saved key works without the helper', activeTool({ aiStatus: { ok: false }, aiKeys: { deepseek: 'k' }, aiTool: 'auto' }), 'deepseek');
+eq('nothing available', [pick([]), pick([{ id: 'codex', signedIn: false }])], [null, null]);
+eq('your own choice is respected', pick([{ id: 'claude', signedIn: true }, { id: 'qwen', signedIn: true }], {}, 'qwen'), 'qwen');
+
+// Languages
+const slots = (s) => [...new Set(s.match(/\{\w+\}/g) || [])].sort().join();
+eq('translations keep every {value}', Object.entries(ZH).filter(([en, zh]) => slots(en) !== slots(zh)).map(([en]) => en), []);
+eq('every category and group is translated', [...Object.values(C.GROUPS), ...Object.values(C.CATEGORIES).map((c) => c.label)].filter((x) => !ZH[x]), []);
+eq('English text with values', tn(1, '{n} visit', '{n} visits'), '1 visit');
+setLang('zh');
+eq('Chinese text with values', [t('The last {n} weeks', { n: 13 }), S.duration(5400000), S.visitsText(1200)], ['最近 13 周', '1 小时 30 分钟', '1,200 次访问']);
+eq('Chinese dates and hours', [S.shortDay('2026-12-18'), S.weekdayShort(4), S.hourLabel(20), S.hourLabel(24)], ['12月18日', '周五', '20:00', '24:00']);
+eq('missing text stays English', t('Not in the dictionary'), 'Not in the dictionary');
+setLang('en');
 
 const failed = results.filter((r) => !r.pass);
 document.getElementById('out').textContent = `${results.length - failed.length}/${results.length} passed\n` +

@@ -2,7 +2,8 @@
 
 A Chrome extension for people with ADHD. It builds your block list from your browsing
 history, so you don't have to type in sites one by one. It keeps you on work sites during
-focus sessions, and shows where your browsing goes by day, week and month.
+focus sessions, and shows where your browsing goes by day, week and month. In English and
+Simplified Chinese (简体中文).
 
 <img src="docs/screenshots/overview-week.png" alt="The Overview page: the last 13 weeks, the week at a glance, and a chart of each day" width="880">
 
@@ -46,14 +47,26 @@ Lists can also hold page rules, such as `youtube.com/shorts` = Distraction while
 
 ### 2. Sort with AI (optional)
 
-FocusFence knows about 480 sites. For the rest, it can ask the AI command-line tool already
-on your computer: [Claude Code](https://claude.com/claude-code) or Codex, with your own
-account. The AI gives each site one of 31 categories (Academic papers, Banking & money,
+FocusFence knows about 480 sites. For the rest, it can ask an AI, with your own account. The
+AI gives each site one of 31 categories (Academic papers, Banking & money,
 Brand stores and so on) and puts it on one of your lists.
 
 <img src="docs/screenshots/lists.png" alt="The My lists page, after sorting with AI" width="880">
 
-Set it up once. You need Python 3.9 or later, and Claude Code or Codex installed and signed in.
+Pick whichever AI you have in **Settings**:
+
+| AI | What you need |
+| --- | --- |
+| Claude | [Claude Code](https://claude.com/claude-code) on this computer, signed in, plus the one-time setup below |
+| Codex | Codex on this computer, signed in, plus the one-time setup below |
+| DeepSeek | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) on this computer, signed in with `dsh web` or `DEEPSEEK_API_KEY`, plus the setup below. Or just paste a DeepSeek API key in Settings |
+| Qwen | [Qwen Code](https://github.com/QwenLM/qwen-code) (`qwen`) on this computer, signed in, plus the setup below. Or just paste a Qwen API key in Settings, and pick the region it was made in |
+
+If a key is saved in Settings, FocusFence uses it instead of the command-line tool.
+
+<img src="docs/screenshots/settings.png" alt="The Settings page: language, and a choice of Claude, Codex, DeepSeek or Qwen" width="720">
+
+**One-time setup for command-line tools** (needs Python 3.9 or later):
 
 1. Open the `bridge` folder and double-click `install.command` (Mac). If macOS blocks it, or
    on Linux, run `python3 install.py` in that folder instead.
@@ -65,8 +78,12 @@ switch or by dragging it. Sites already on Work or Distractions aren't touched. 
 also sorts what's in Not sure yet, and only leaves a site there when its name gives no clue. The categories show up in the charts on the Overview page.
 
 **What is sent:** only the names of sites that are new or in Not sure yet, like `example.com`, to the
-company behind the tool (Anthropic or OpenAI), and only when you click the button. Page
+company behind the AI you chose (Anthropic, OpenAI, DeepSeek or Alibaba Cloud), and only when
+you click the button. Page
 addresses, titles, visit times and private network names are never sent.
+
+**API keys** are saved, unencrypted, in this browser on your computer, and each is only sent to
+the company it belongs to. Use one you can cancel. The provider bills you for what you use.
 
 To remove the helper, run `python3 install.py --uninstall` in the `bridge` folder.
 
@@ -129,6 +146,13 @@ and you're active). Every chart over time has a table with the same numbers.
 
 <img src="docs/screenshots/overview-month.png" alt="One month: glance, day by day, rhythm, categories and top sites" width="720">
 
+### 8. Language
+
+**Settings → Language** switches every screen between English and 简体中文, including the popup,
+the blocked page and the new-site card. **Automatic** follows Chrome's language.
+
+<img src="docs/screenshots/overview-zh.png" alt="The Overview page in Simplified Chinese" width="720">
+
 ## Default lists
 
 First guesses come from a built-in list of about 480 sites, plus keyword hints for
@@ -149,7 +173,9 @@ everything else. You can change any of them.
 - `stats.js`: day, week and month summaries (pure functions)
 - `background.js`: sessions, blocking, time recording, the new-site question
 - `ai.js`, `ai-panel.js`: AI sorting in the extension
-- `bridge/`: the helper Chrome starts to run Claude or Codex, and its installer
+- `cloud-ai.js`: DeepSeek and Qwen, with your own API key
+- `i18n.js`, `zh.js`: languages. English text is the key, `zh.js` holds the Chinese
+- `bridge/`: the helper Chrome starts to run Claude or Codex, its installer, and the AI's instructions (`prompt.txt`)
 - `dashboard.*`, `charts.js`, `visits.js`: the Overview page
 - `lists.*`, `review.*`, `settings.*`, `popup.*`, `blocked.*`: the other screens
 - `shell.js`, `ui.js`, `styles.css`: shared page frame, parts and look
@@ -162,15 +188,24 @@ Chrome's history also deletes the recorded time.
 An extension can't start programs, so Chrome starts a small Python program for it ([native
 messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)).
 Only this extension's id is allowed to use it. It does two things: report which tools are
-signed in, and sort site names. The AI runs with its tools turned off, in an empty
-temporary folder, and answers that don't fit the expected form are dropped.
+signed in, and sort site names. The AI runs in an empty temporary folder, and answers that don't
+fit the expected form are dropped. Each tool's own abilities are switched off:
+
+- **Claude Code:** no tools, no settings or plugins loaded, nothing saved.
+- **Codex:** read-only, with its shell, apps, plugins, browser and web search turned off.
+- **DeepSeek Harness:** started with [`dsh-no-tools.yml`](bridge/dsh-no-tools.yml), which removes
+  every tool (shell, files, web, skills, sub-agents), and with its own logging and run history off.
+- **Qwen Code:** safe mode, plan (look-only) mode, every tool excluded except the answer form, and
+  a limit of zero tool calls.
+
+Each tool keeps its own sign-in; FocusFence never sees those passwords or keys.
 
 ## Tests
 
 From this folder, run `python3 -m http.server 8765`, then open:
 
 - http://127.0.0.1:8765/tests/classify-tests.html (should say "65/65 passed")
-- http://127.0.0.1:8765/tests/stats-tests.html (should say "46/46 passed")
+- http://127.0.0.1:8765/tests/stats-tests.html (should say "58/58 passed")
 
 ## Known gaps (prototype)
 
@@ -178,6 +213,8 @@ From this folder, run `python3 -m http.server 8765`, then open:
   browser, or turning the extension off. Closing these needs a small native Mac app.
 - AI sorting works on whole sites. It can't tell a YouTube lecture from a YouTube rabbit hole.
 - The AI helper installs on Mac and Linux, not Windows.
+- DeepSeek, Qwen and the DeepSeek and Qwen command-line tools were tested against a stand-in
+  service, not with real accounts. DeepSeek Harness is a developer preview and may change.
 - "Just this page" allows that exact address. On sites that change the address as you
   scroll (for example the Shorts feed), the next page is blocked again.
 - Time recording stops after 5 minutes without mouse or keyboard, unless the tab is playing

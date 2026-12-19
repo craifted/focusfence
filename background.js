@@ -2,6 +2,7 @@
 import { hostFromUrl, matchRule, guessCategory, lookupHost, stripHash } from './classify.js';
 import { placeAiSites } from './categories.js';
 import { activityKey, addActivity, summarizeSession } from './stats.js';
+import { loadLang, t } from './i18n.js';
 import { checkAi, runAiJob, clearStaleJob } from './ai.js';
 
 const DEFAULTS = {
@@ -120,16 +121,37 @@ async function checkNavigation(tabId, url) {
   });
 }
 
+function cardText(guess) {
+  const hint = { distraction: 'Looks like a distraction. ', work: 'Looks like work. ' }[guess];
+  return {
+    label: t('FocusFence: new site'),
+    question: (hint ? t(hint) : '') + t('Which list should it go on?'),
+    later: t('Ask me later'),
+    work: t('Work'),
+    distraction: t('Block'),
+    unsure: t('Not sure'),
+    note: t('Block = blocked whenever a focus session is on.'),
+    done: {
+      work: t('Saved to Work. It will always be allowed.'),
+      distraction: t('Saved. It will be blocked when you start a focus session.'),
+      distractionNow: t('Blocked now, and in every focus session.'),
+      unsure: t("Saved to Not sure. You'll be asked again after a session."),
+    },
+  };
+}
+
 async function askAboutSite(tabId, url) {
   const state = await load();
   if (!state.setupDone) return; // don't ask before the first-run setup has built the lists
   const host = siteToAsk(state, url);
   if (!host) return;
+  await loadLang();
+  const guess = lookupHost(state.siteInfo, host)?.list || guessCategory(host);
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: showSiteQuestion,
-      args: [host, lookupHost(state.siteInfo, host)?.list || guessCategory(host)],
+      args: [host, guess, cardText(guess)],
     });
   } catch {
     // Some pages (Chrome Web Store, PDFs) don't allow scripts. Skip the question there.
@@ -413,12 +435,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true; // reply asynchronously
 });
 
+// Saved data, which can include an API key, is for FocusFence's own pages only.
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 clearStaleJob();
 placeWaitingSuggestions();
 
 // ---------- Site question (injected into the page; must be self-contained) ----------
 
-function showSiteQuestion(host, guess) {
+function showSiteQuestion(host, guess, words) {
   if (document.getElementById('focusfence-ask')) return;
   const box = document.createElement('div');
   box.id = 'focusfence-ask';
@@ -449,32 +473,30 @@ function showSiteQuestion(host, guess) {
         .done { color: #5cc093; }
       }
     </style>
-    <div class="t" role="dialog" aria-label="FocusFence: new site">
+    <div class="t" role="dialog">
       <div class="head">
         <span class="host"></span>
-        <button class="x" data-a="later" title="Ask me later" aria-label="Ask me later">×</button>
+        <button class="x" data-a="later">×</button>
       </div>
       <div class="body">
         <p class="sub"></p>
         <div class="row">
-          <button data-a="work">Work</button>
-          <button data-a="distraction">Block</button>
-          <button data-a="unsure">Not sure</button>
+          <button data-a="work"></button>
+          <button data-a="distraction"></button>
+          <button data-a="unsure"></button>
         </div>
-        <p class="note">Block = blocked whenever a focus session is on.</p>
+        <p class="note"></p>
       </div>
     </div>`;
   root.querySelector('.host').textContent = host;
-  const hint = guess === 'distraction' ? 'Looks like a distraction. ' : guess === 'work' ? 'Looks like work. ' : '';
-  root.querySelector('.sub').textContent = `${hint}Which list should it go on?`;
+  root.querySelector('.t').setAttribute('aria-label', words.label);
+  root.querySelector('.sub').textContent = words.question;
+  root.querySelector('.note').textContent = words.note;
+  root.querySelector('.x').title = words.later;
+  root.querySelector('.x').setAttribute('aria-label', words.later);
+  for (const list of ['work', 'distraction', 'unsure']) root.querySelector(`button[data-a="${list}"]`).textContent = words[list];
   if (guess) root.querySelector(`button[data-a="${guess}"]`).classList.add('guess');
 
-  const DONE = {
-    work: 'Saved to Work. It will always be allowed.',
-    distraction: 'Saved. It will be blocked when you start a focus session.',
-    distractionNow: 'Blocked now, and in every focus session.',
-    unsure: "Saved to Not sure. You'll be asked again after a session.",
-  };
   root.addEventListener('click', (e) => {
     const a = e.target.closest('button')?.dataset.a;
     if (!a) return;
@@ -491,8 +513,8 @@ function showSiteQuestion(host, guess) {
       setTimeout(() => box.remove(), 3000);
     };
     chrome.runtime.sendMessage({ type: 'siteAnswer', host, list: a }).then(
-      (res) => show(res && res.blocked ? DONE.distractionNow : DONE[a]),
-      () => show(DONE[a]),
+      (res) => show(res && res.blocked ? words.done.distractionNow : words.done[a]),
+      () => show(words.done[a]),
     );
   });
   document.documentElement.appendChild(box);

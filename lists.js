@@ -5,6 +5,7 @@ import { LIST_LABELS, send, favicon, el, segmented, block, pageHead } from './ui
 import { mountShell } from './shell.js';
 import { aiPanel } from './ai-panel.js';
 import { count, visitsText } from './stats.js';
+import { t, tn } from './i18n.js';
 
 const FIRST_PAGE = 60;
 const MORE = 40;
@@ -119,9 +120,9 @@ function card(pattern, list) {
   const node = el('div', { class: 'card', draggable: 'true', dataset: { pattern } },
     el('img', { src: favicon(pattern), alt: '' }),
     el('span', { class: 'name', title: pattern }, host, path ? el('strong', {}, path) : null),
-    el('button', { class: 'remove', title: 'Remove', 'aria-label': `Remove ${pattern}`, onclick: () => removeRule(pattern) }, '×'),
+    el('button', { class: 'remove', title: 'Remove', 'aria-label': t('Remove {x}', { x: pattern }), onclick: () => removeRule(pattern) }, '×'),
     el('span', { class: 'meta' }, path ? 'page rule' : n ? visitsText(n) : 'added by you'),
-    segmented(list, (to) => setRule(pattern, to), `List for ${pattern}`));
+    segmented(list, (to) => setRule(pattern, to), t('List for {x}', { x: pattern })));
   node.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData('text/plain', pattern);
     node.classList.add('dragging');
@@ -162,7 +163,7 @@ function renderLists() {
 function renderHead() {
   head.replaceChildren(mode === 'setup'
     ? pageHead("Here are the sites you use most",
-        `Your ${shown} most-visited sites from the last ${DAYS} days, sorted into three lists. Fix anything that looks wrong (drag a card, or use its switch), then save.`,
+        t('Your {n} most-visited sites from the last {d} days, sorted into three lists. Fix anything that looks wrong (drag a card, or use its switch), then save.', { n: shown, d: DAYS }),
         el('button', { class: 'primary', onclick: saveSetup }, 'Save my lists'))
     : pageHead('My lists', 'Sites are only blocked while a focus session is running. Changes save on their own.'));
 }
@@ -178,9 +179,9 @@ function addForm() {
   const onsubmit = (e) => {
     e.preventDefault();
     const p = normalizePattern(input.value);
-    if (!p) { status.textContent = "That doesn't look like a web address."; return; }
+    if (!p) { status.textContent = t("That doesn't look like a web address."); return; }
     setRule(p, select.value);
-    status.textContent = `Added ${p} to ${LIST_LABELS[select.value].title}.`;
+    status.textContent = t('Added {x} to {list}.', { x: p, list: t(LIST_LABELS[select.value].title) });
     input.value = '';
     input.focus();
   };
@@ -188,7 +189,7 @@ function addForm() {
     type: 'button',
     onclick: () => {
       const n = addSuggestions(groups.filter((g) => !(g.host in rules)).slice(0, 30));
-      status.textContent = n ? `Added ${n} sites from your recent history.` : 'No new sites found.';
+      status.textContent = n ? tn(n, 'Added {n} site from your recent history.', 'Added {n} sites from your recent history.') : t('No new sites found.');
     },
   }, 'Add from my history');
   return el('div', {}, el('form', { class: 'add', onsubmit }, input, select, el('button', { type: 'submit', class: 'primary' }, 'Add'),
@@ -199,7 +200,7 @@ function renderMore() {
   const left = groups.length - shown;
   if (mode !== 'setup' || left <= 0) return more.replaceChildren();
   more.replaceChildren(
-    el('p', { class: 'muted small' }, `${count(left)} other sites you rarely visit. No need to sort them now: you'll be asked when one comes up.`),
+    el('p', { class: 'muted small' }, t("{n} other sites you rarely visit. No need to sort them now: you'll be asked when one comes up.", { n: count(left) })),
     el('button', {
       onclick: () => {
         const next = groups.slice(shown, shown + MORE);
@@ -208,7 +209,7 @@ function renderMore() {
         renderHead();
         renderMore();
       },
-    }, `Show ${Math.min(MORE, left)} more`));
+    }, t('Show {n} more', { n: Math.min(MORE, left) })));
 }
 
 function renderAll() {
@@ -253,7 +254,7 @@ async function init() {
   }
   renderAll();
   panel.redraw();
-  if (mode === 'setup' && !groups.length) status.textContent = 'No browsing history found. Add a few sites by hand to get started.';
+  if (mode === 'setup' && !groups.length) status.textContent = t('No browsing history found. Add a few sites by hand to get started.');
   if (location.hash === '#ai') document.getElementById('ai')?.scrollIntoView({ block: 'center' });
 }
 

@@ -1,5 +1,6 @@
 // The frame around every full page: menu on the left with the focus session under it.
 import { send, el } from './ui.js';
+import { t, tn } from './i18n.js';
 
 const ICONS = {
   dashboard: 'M4 20V10m5.5 10V4M15 20v-7m5 7V8',
@@ -38,7 +39,7 @@ function sessionBox() {
         el('button', {
           class: 'primary',
           onclick: async () => { await send({ type: 'start', minutes: START_MINUTES }); draw(); },
-        }, `Start ${START_MINUTES} min`));
+        }, t('Start {n} min', { n: START_MINUTES })));
       return;
     }
     const left = el('div', { class: 'big' });
@@ -50,7 +51,7 @@ function sessionBox() {
     tick();
     timer = setInterval(tick, 1000);
     box.replaceChildren(el('div', { class: 'muted' }, 'Focus session'), left,
-      el('div', { class: 'muted' }, `${session.blocked.length} distracting ${session.blocked.length === 1 ? 'visit' : 'visits'} stopped`));
+      el('div', { class: 'muted' }, tn(session.blocked.length, '{n} distracting visit stopped', '{n} distracting visits stopped')));
   };
   draw();
   chrome.storage.onChanged.addListener((c) => { if (c.session) draw(); });

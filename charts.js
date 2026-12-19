@@ -2,6 +2,7 @@
 // tooltip, and a table with the same numbers.
 import { el, LIST_LABELS } from './ui.js';
 import { LIST_ORDER } from './stats.js';
+import { t } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -43,7 +44,7 @@ function interactive(marks, { columns = 1 } = {}) {
     const show = () => showTip(node, title, rows);
     node.setAttribute('tabindex', i === 0 ? '0' : '-1');
     node.setAttribute('role', onPick ? 'button' : 'img');
-    node.setAttribute('aria-label', `${title}: ${rows.map(([v, l]) => (l ? `${l} ${v}` : v)).join(', ')}`);
+    node.setAttribute('aria-label', `${title}: ${rows.map(([v, l]) => (l ? `${t(l)} ${v}` : v)).join(', ')}`);
     node.addEventListener('pointerenter', show);
     node.addEventListener('pointerleave', hideTip);
     node.addEventListener('focus', show);
@@ -98,6 +99,9 @@ export const splitRows = (split, format) => [
 
 // ---------- Axis ----------
 
+// Rough width of 11px text; Chinese characters are wider.
+const textWidth = (s) => [...s].reduce((n, c) => n + (c > '\u2e80' ? 11.5 : 6.4), 0);
+
 const HOUR = 3600000;
 const MINUTE = 60000;
 
@@ -115,7 +119,7 @@ export function ticks(max, unit) {
 const tickText = (v, unit) => {
   if (unit !== 'time') return v.toLocaleString('en-US');
   if (!v) return '0';
-  return v % HOUR ? (v > HOUR ? `${v / HOUR} h` : `${v / MINUTE} min`) : `${v / HOUR} h`;
+  return v < HOUR ? t('{n} min', { n: v / MINUTE }) : t('{h} h', { h: v / HOUR });
 };
 
 // ---------- Stacked columns ----------
@@ -137,10 +141,10 @@ export function stackedColumns(buckets, { unit, format, labelEvery = 1, height =
     const y = (v) => 8 + plot - (v / top) * plot;
     const band = (width - left) / buckets.length;
     const bar = Math.max(3, Math.min(24, band * 0.66));
-    const widest = Math.max(...buckets.map((b) => b.label.length)) * 6.4 + 8; // px, at 11px type
+    const widest = Math.max(...buckets.map((b) => textWidth(b.label))) + 8; // px, at 11px type
     const every = Math.max(labelEvery, Math.ceil(widest / band));
     const marks = [];
-    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'group', 'aria-label': 'Column chart' },
+    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'group', 'aria-label': t('Column chart') },
       scale.map((v) => [
         svg('line', { class: v ? 'grid' : 'base', x1: left, x2: width, y1: y(v), y2: y(v) }),
         svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, tickText(v, unit)),
@@ -183,8 +187,8 @@ export function heatSteps(values) {
 }
 
 export function heatLegend() {
-  return el('div', { class: 'legend' }, el('span', { class: 'scale' }, 'Less ',
-    [0, 1, 2, 3, 4, 5].map((i) => el('i', { style: `background:var(--heat-${i})` })), ' More'));
+  return el('div', { class: 'legend' }, el('span', { class: 'scale' }, t('Less'),
+    [0, 1, 2, 3, 4, 5].map((i) => el('i', { style: `background:var(--heat-${i})` })), t('More')));
 }
 
 // Cells go column by column, so arrow keys move the way the eye does.
@@ -196,7 +200,7 @@ export function heatmap(cells, { cols, rows, colLabels = {}, rowLabels = {}, lef
     const h = square ? w : Math.min(maxCell, 24);
     const height = 18 + rows * h;
     const marks = [];
-    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'group', 'aria-label': 'Heatmap' },
+    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'group', 'aria-label': t('Heatmap') },
       Object.entries(colLabels).map(([c, text]) => svg('text', { x: left + c * w, y: 11 }, text)),
       Object.entries(rowLabels).map(([r, text]) => svg('text', { x: left - 8, y: 18 + r * h + h / 2 + 4, 'text-anchor': 'end' }, text)),
       cells.filter((c) => !c.skip).map((c) => {
