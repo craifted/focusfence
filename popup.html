@@ -5,21 +5,27 @@
   <title>FocusFence</title>
   <link rel="stylesheet" href="styles.css">
   <style>
-    body { width: 320px; }
-    main { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-    .brand { font-weight: 650; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-    .brand img { width: 20px; height: 20px; }
+    body { width: 340px; }
+    main { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .brand { padding: 2px 4px; font-size: 15px; }
+    .part { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .part h2 { font-size: 15px; }
     .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .chips button { padding: 12px 0; font-weight: 600; }
+    .chips button { padding: 11px 0; font-weight: 600; }
     .chips button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
     .custom { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
-    .custom input { width: 70px; padding: 6px 8px; }
-    .timer { font-size: 44px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; letter-spacing: -1px; }
-    .stats { text-align: center; font-size: 13px; color: var(--muted); }
-    .links { display: flex; justify-content: space-between; font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .custom input { width: 66px; padding: 6px 8px; }
+    .timer { font-size: 44px; font-weight: 650; text-align: center; letter-spacing: -1px; line-height: 1.1; }
+    .stats { font-size: 13px; color: var(--muted); }
+    .center { text-align: center; }
+    .today { display: flex; justify-content: space-between; align-items: baseline; }
+    .today span { font-size: 13px; color: var(--muted); }
+    .part .legend { font-size: 12px; gap: 4px 12px; }
+    .links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .links button { font-size: 13px; padding: 8px 0; }
     .confirm { display: flex; flex-direction: column; gap: 8px; }
-    .row { display: flex; gap: 8px; }
-    .row button { flex: 1; }
+    .two { display: flex; gap: 8px; }
+    .two button { flex: 1; }
     .wide { width: 100%; }
   </style>
 </head>

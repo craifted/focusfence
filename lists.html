@@ -2,41 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>FocusFence — Your lists</title>
+  <meta name="viewport" content="width=device-width">
+  <title>FocusFence: My lists</title>
   <link rel="stylesheet" href="styles.css">
   <style>
-    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
-    header .intro { max-width: 620px; }
-    header .intro p { margin-top: 8px; }
-    .add { margin-top: 24px; display: flex; gap: 8px; flex-wrap: wrap; }
-    .add input { flex: 1; min-width: 240px; }
+    .add { display: flex; gap: 8px; flex-wrap: wrap; }
+    .add input { flex: 1; min-width: 220px; }
+    .filter { width: 220px; padding: 6px 12px; }
     .more { margin-top: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .done-banner { margin-top: 24px; border-color: var(--work); background: var(--work-bg); }
-    .reasons { margin-top: 40px; }
-    .reasons ul { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
-    .reasons li { font-size: 14px; }
-    .reasons li .when { color: var(--muted); font-size: 12px; margin-left: 6px; }
-    .status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
-    .scan { padding: 60px 0; text-align: center; color: var(--muted); }
+    .scan { padding: 80px 0; text-align: center; color: var(--muted); }
   </style>
 </head>
 <body>
-  <main class="page">
-    <header>
-      <div class="intro">
-        <h1 id="title">Your lists</h1>
-        <p id="subtitle" class="muted"></p>
-      </div>
-      <div class="toolbar" id="actions"></div>
-    </header>
-    <div id="banner"></div>
-    <div id="body"><p class="scan">Reading your browsing history…</p></div>
-    <section class="reasons" id="reasons" hidden>
-      <h2>Why you unblocked things</h2>
-      <p class="muted">Your own reasons, newest first. Useful for spotting sites that should just be on the Work list.</p>
-      <ul id="reason-list"></ul>
-    </section>
-  </main>
   <script type="module" src="lists.js"></script>
 </body>
 </html>

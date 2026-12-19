@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>stats and category tests</title></head>
+<body><pre id="out">running…</pre>
+<script type="module">
+import * as S from '../stats.js';
+import * as C from '../categories.js';
+import { ticks, heatSteps } from '../charts.js';
+
+const results = [];
+const eq = (name, got, want) => results.push({ name, pass: JSON.stringify(got) === JSON.stringify(want), got, want });
+
+// Days and periods
+eq('add days over a month end', S.addDays('2026-01-31', 1), '2026-02-01');
+eq('add days over daylight saving (US)', [S.addDays('2026-03-07', 1), S.addDays('2026-03-08', 1), S.addDays('2026-11-01', 1)], ['2026-03-08', '2026-03-09', '2026-11-02']);
+eq('weekday Monday is 0', [S.weekday('2026-12-14'), S.weekday('2026-12-20')], [0, 6]);
+const week = S.period('week', '2026-12-18');
+eq('week is Monday to Sunday', [week.days[0], week.days[6], week.days.length], ['2026-12-14', '2026-12-20', 7]);
+eq('week before', [week.before[0], week.before[6]], ['2026-12-07', '2026-12-13']);
+const jan = S.period('month', '2026-01-15');
+eq('month and the one before, over new year', [jan.days.length, jan.before[0], jan.before.length], [31, '2025-12-01', 31]);
+eq('february', S.period('month', '2028-02-10').days.length, 29);
+eq('step back and forward', [S.shiftPeriod(week, -1), S.shiftPeriod(week, 1)], ['2026-12-13', '2026-12-21']);
+eq('step month', [S.shiftPeriod(jan, -1), S.shiftPeriod(jan, 1)], ['2025-12-31', '2026-02-01']);
+
+// Summaries
+const data = {
+  '2026-12-18': { 'github.com': { 9: 10, 10: 5 }, 'reddit.com': { 20: 5 } },
+  '2026-12-17': { 'github.com': { 9: 4 }, 'reddit.com': { 9: 4, 21: 12 } },
+  '2026-12-11': { 'reddit.com': { 8: 3, 23: 7 } },
+  '2026-12-12': { 'github.com': { 9: 100 } },
+};
+const lists = { 'github.com': { list: 'work', cat: 'coding', group: 'build' }, 'reddit.com': { list: 'distraction', cat: 'forums', group: 'social' } };
+const describe = (h) => lists[h];
+const friday9pm = new Date(2026, 11, 18, 21, 0).getTime();
+const day = S.summarize(data, S.period('day', '2026-12-18'), describe, friday9pm);
+eq('day totals', day.totals, { total: 20, work: 15, distraction: 5, unsure: 0 });
+eq('day has hour buckets', [day.buckets.length, day.buckets[9].work, day.buckets[20].distraction], [24, 10, 5]);
+const noon = S.summarize(data, S.period('day', '2026-12-18'), describe, new Date(2026, 11, 18, 12, 0).getTime());
+eq('running day compares up to the same hour', noon.before.total, 8);
+const wk = S.summarize(data, week, describe, friday9pm);
+eq('week totals', wk.totals.total, 40);
+eq('running week compares up to the same point', wk.before.total, 3);
+eq('finished week compares in full', S.summarize(data, week, describe, new Date(2027, 0, 5).getTime()).before.total, 110);
+eq('buckets add up to the total', wk.buckets.reduce((n, b) => n + b.total, 0), wk.totals.total);
+eq('rhythm adds up to the total', wk.rhythm.flat().reduce((n, b) => n + b.total, 0), wk.totals.total);
+eq('categories add up to the total', wk.cats.reduce((n, c) => n + c.total, 0), wk.totals.total);
+eq('sites sorted', wk.sites.map((s) => [s.host, s.total]), [['reddit.com', 21], ['github.com', 19]]);
+eq('rhythm row is the weekday', wk.rhythm[3][21].distraction, 12);
+eq('empty period', S.summarize({}, week, describe, friday9pm).totals.total, 0);
+eq('no findings from little data', S.findings(wk, 'visits', 100), []);
+const found = S.findings(wk, 'visits', 20).map((f) => f.text).join(' ');
+eq('findings name the peak and the top site', [found.includes('8 PM to 10 PM'), found.includes('reddit.com alone was 100%')], [true, true]);
+const pan = S.panorama(data, describe, 13, friday9pm);
+eq('panorama shape', [pan.length, S.weekday(pan[0].key), pan.at(-1).key, pan.filter((d) => d.future).length], [91, 0, '2026-12-20', 2]);
+
+// Recording and sessions
+const rec = {};
+S.addActivity(rec, 'a.com', new Date(2026, 11, 18, 9, 30).getTime(), 1000);
+S.addActivity(rec, 'a.com', new Date(2026, 11, 18, 9, 59).getTime(), 500);
+eq('time adds up per hour', rec, { 'a.com': { 9: 1500 } });
+eq('sessions in a period', S.sessionsIn([{ startedAt: friday9pm, endedAt: friday9pm + 60000, blocked: 2 }, { startedAt: 0, endedAt: 1, blocked: 9 }], week), { count: 1, ms: 60000, blocked: 2 });
+
+// Formatting
+eq('duration', [0, 20000, 60000, 3600000, 5400000].map(S.duration), ['0 min', '<1 min', '1 min', '1 h', '1 h 30 min']);
+eq('hour labels', [0, 9, 12, 23, 24].map(S.hourLabel), ['12 AM', '9 AM', '12 PM', '11 PM', '12 AM']);
+eq('count ticks', ticks(367, 'visits'), [0, 100, 200, 300, 400]);
+eq('time ticks', ticks(50 * 60000, 'time').map((t) => t / 60000), [0, 15, 30, 45, 60]);
+eq('ticks with no data', ticks(0, 'visits'), [0, 1]);
+const step = heatSteps([0, 1, 1, 2, 3, 100]);
+eq('heat steps', [step(0), step(1), step(100)], [0, 1, 5]);
+
+// Categories
+eq('every category has a known group', Object.values(C.CATEGORIES).every((c) => C.GROUPS[c.group]), true);
+eq('built-in detail', [C.detailFor('arxiv.org'), C.detailFor('gucci.com'), C.detailFor('de.airbnb.com')], ['papers', 'brands', 'travel']);
+eq('unknown site', C.detailFor('cooking-site.com'), 'other');
+eq('AI answer is used for unknown sites', C.detailFor('cooking-site.com', { 'cooking-site.com': { cat: 'food', by: 'ai' } }), 'food');
+eq('built-in beats AI', C.detailFor('arxiv.org', { 'arxiv.org': { cat: 'games', by: 'ai' } }), 'papers');
+eq('your choice beats built-in', C.detailFor('youtube.com', { 'youtube.com': { cat: 'courses', by: 'you' } }), 'courses');
+eq('describe uses your rule first', C.describeSite('reddit.com', { 'reddit.com': 'work' }, {}).list, 'work');
+eq('only public names may be sent', ['github.com', '10.0.0.4', 'localhost', 'wiki.corp.acme.com', 'printer.local', 'nas.lan', 'intranet'].filter(C.isPublicSite), ['github.com']);
+eq('only unplaced sites are sent', C.sitesForAi(['github.com', 'chase.com', 'vimeo.com', 'router.home'], { 'vimeo.com': { cat: 'video', by: 'ai' } }), ['chase.com']);
+eq('bad AI answers are dropped', Object.keys(C.cleanAiResults(['a.com', 'b.com', 'c.com'], [
+  { host: 'a.com', category: 'games', list: 'distraction', reason: 'Games' }, { host: 'b.com', category: 'nonsense', list: 'work' },
+  { host: 'not-asked.com', category: 'games', list: 'work' }, null])), ['a.com']);
+eq('odd AI list becomes no suggestion', C.cleanAiResults(['a.com'], [{ host: 'a.com', category: 'games', list: 'delete everything' }])['a.com'].list, null);
+
+const ai = (list) => ({ cat: 'video', by: 'ai', list });
+eq('AI sites go straight to the lists, your choices stay', C.placeAiSites(
+  { 'a.com': 'unsure', 'b.com': 'work', 'parent.com': 'work' },
+  { 'a.com': ai('distraction'), 'b.com': ai('distraction'), 'new.com': ai('work'), 'huh.com': ai(null), 'sub.parent.com': ai('distraction'), 'mine.com': { cat: 'games', by: 'you' } }),
+{ 'a.com': 'distraction', 'new.com': 'work', 'huh.com': 'unsure' });
+
+eq('Not sure sites get one more try, your own categories are left alone', C.sitesForAi(
+  ['youtube.com', 'old.com', 'tried.com', 'mine.com', 'done.com'],
+  { 'old.com': ai(null), 'tried.com': { ...ai(null), round: 2 }, 'mine.com': { cat: 'games', by: 'you' }, 'done.com': ai('work') },
+  { 'youtube.com': 'unsure', 'old.com': 'unsure', 'tried.com': 'unsure', 'mine.com': 'unsure', 'done.com': 'work' }), ['youtube.com', 'old.com']);
+eq('AI answers are marked as tried', C.sitesForAi(['a.com'], C.cleanAiResults(['a.com'], [{ host: 'a.com', category: 'other', list: 'unsure' }]), { 'a.com': 'unsure' }), []);
+
+const failed = results.filter((r) => !r.pass);
+document.getElementById('out').textContent = `${results.length - failed.length}/${results.length} passed\n` +
+  failed.map((f) => `FAIL ${f.name}: got ${JSON.stringify(f.got)} want ${JSON.stringify(f.want)}`).join('\n');
+</script></body></html>

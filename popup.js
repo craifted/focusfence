@@ -1,5 +1,7 @@
-// Toolbar popup: start a focus session, see time left, end early.
-import { send, el } from './ui.js';
+// Toolbar popup: start a focus session, see time left, end early, and a glance at today.
+import { describeSite } from './categories.js';
+import { send, el, LIST_LABELS } from './ui.js';
+import { activityKey, dayKey, duration, LIST_ORDER, period, share, summarize } from './stats.js';
 
 const app = document.getElementById('app');
 let timer = null;
@@ -14,11 +16,27 @@ function brand() {
   return el('div', { class: 'brand' }, el('img', { src: 'icons/icon32.png', alt: '' }), 'FocusFence');
 }
 
-function links(showReview) {
+function links() {
   return el('div', { class: 'links' },
-    el('button', { class: 'link', onclick: () => openPage('lists.html') }, 'Edit my lists'),
-    showReview ? el('button', { class: 'link', onclick: () => openPage('review.html') }, 'Last session') : null,
-  );
+    [['Overview', 'dashboard.html'], ['My lists', 'lists.html'], ['Sessions', 'review.html']].map(([label, page]) =>
+      el('button', { onclick: () => openPage(page) }, label)));
+}
+
+const part = (...children) => el('section', { class: 'part' }, ...children);
+
+// Today's recorded time, split by list.
+function today(day, rules, siteInfo, trackTime) {
+  const key = dayKey(Date.now());
+  const { totals } = summarize({ [key]: day }, period('day', key), (host) => describeSite(host, rules, siteInfo));
+  if (!totals.total) {
+    return part(el('h2', {}, 'Today'),
+      el('p', { class: 'stats' }, trackTime ? 'No time recorded yet today.' : 'Time recording is off.'));
+  }
+  return part(
+    el('div', { class: 'today' }, el('h2', {}, 'Today'), el('span', {}, `${duration(totals.total)} of browsing`)),
+    el('div', { class: 'split' }, LIST_ORDER.filter((l) => totals[l]).map((l) => el('i', { 'data-mark': l, style: `flex:${totals[l]}` }))),
+    el('div', { class: 'legend' }, LIST_ORDER.filter((l) => totals[l]).map((l) =>
+      el('span', {}, el('i', { 'data-mark': l }), `${LIST_LABELS[l].title} ${share(totals[l], totals.total)}%`))));
 }
 
 function clock(ms) {
@@ -30,18 +48,20 @@ function clock(ms) {
 
 async function render() {
   clearInterval(timer);
-  const { setupDone, rules, session, lastSession } = await chrome.storage.local.get({
-    setupDone: false, rules: {}, session: null, lastSession: null,
+  const key = activityKey(Date.now());
+  const { setupDone, rules, session, siteInfo, trackTime, [key]: day } = await chrome.storage.local.get({
+    setupDone: false, rules: {}, session: null, siteInfo: {}, trackTime: true, [key]: {},
   });
   const blockedCount = Object.values(rules).filter((l) => l === 'distraction').length;
 
   if (!setupDone) {
     app.replaceChildren(
       brand(),
-      el('h2', {}, "Let's set up your lists"),
-      el('p', { class: 'muted' },
-        "FocusFence looks at the sites you've visited and makes a first guess at which ones are work and which are distractions. You just fix the mistakes."),
-      el('button', { class: 'primary wide', onclick: () => openPage('lists.html?setup=1') }, 'Scan my browsing history'),
+      part(
+        el('h2', {}, "Let's set up your lists"),
+        el('p', { class: 'muted' },
+          "FocusFence looks at the sites you've visited and makes a first guess at which ones are work and which are distractions. You just fix the mistakes."),
+        el('button', { class: 'primary wide', onclick: () => openPage('lists.html?setup=1') }, 'Scan my browsing history')),
     );
     return;
   }
@@ -54,7 +74,7 @@ async function render() {
     const custom = el('input', { type: 'number', min: '5', max: '240', value: '30', 'aria-label': 'Custom minutes' });
     app.replaceChildren(
       brand(),
-      el('h2', {}, 'Start a focus session'),
+      part(el('h2', {}, 'Start a focus session'),
       el('div', { class: 'chips' },
         [[25, 'quick'], [50, 'deep work'], [90, 'long']].map(([m, label]) =>
           el('button', { onclick: () => start(m) }, `${m} min`, el('small', {}, label)))),
@@ -66,8 +86,9 @@ async function render() {
           start(m);
         },
       }, 'Or', custom, 'minutes', el('button', { type: 'submit' }, 'Start')),
-      el('p', { class: 'stats' }, `${blockedCount} sites will be blocked.`),
-      links(!!lastSession),
+      el('p', { class: 'stats' }, `${blockedCount} sites will be blocked.`)),
+      today(day, rules, siteInfo, trackTime),
+      links(),
     );
     return;
   }
@@ -83,19 +104,20 @@ async function render() {
   const endArea = confirmingEnd
     ? el('div', { class: 'confirm' },
         el('p', { class: 'muted' }, `End now? You have ${Math.ceil((session.endsAt - Date.now()) / 60000)} minutes left.`),
-        el('div', { class: 'row' },
+        el('div', { class: 'two' },
           el('button', { class: 'primary', onclick: () => { confirmingEnd = false; render(); } }, 'Keep going'),
           el('button', { onclick: async () => { confirmingEnd = false; await send({ type: 'end' }); window.close(); } }, 'End session')))
     : el('button', { class: 'wide', onclick: () => { confirmingEnd = true; render(); } }, 'End early');
 
   app.replaceChildren(
     brand(),
-    el('p', { class: 'stats' }, 'Focus session running'),
+    part(el('p', { class: 'stats center' }, 'Focus session running'),
     timerEl,
-    el('p', { class: 'stats' },
+    el('p', { class: 'stats center' },
       `${blockedCount} sites blocked · ${session.blocked.length} ${session.blocked.length === 1 ? 'visit' : 'visits'} stopped`),
-    endArea,
-    links(!!lastSession),
+    endArea),
+    today(day, rules, siteInfo, trackTime),
+    links(),
   );
 }
 

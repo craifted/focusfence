@@ -24,7 +24,7 @@ export function el(tag, attrs = {}, ...children) {
     else if (k === 'dataset') Object.assign(node.dataset, v);
     else node.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     node.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -50,7 +50,24 @@ export function segmented(current, onPick, label) {
   return group;
 }
 
-export function minutes(ms) {
-  const m = Math.round(ms / 60000);
-  return m < 1 ? '<1 min' : `${m} min`;
+// A titled card. `end` goes in the top right corner.
+export function block({ title, sub, end, size = '', id, label }, ...children) {
+  return el('section', { class: `block ${size}`.trim(), id, 'aria-label': label || title },
+    title ? el('div', { class: 'block-head' },
+      el('div', {}, el('h2', {}, title), sub ? el('p', {}, sub) : null),
+      end ? el('div', { class: 'end' }, end) : null) : null,
+    ...children);
+}
+
+export function pageHead(title, sub, ...end) {
+  return el('header', { class: 'page-head' },
+    el('div', {}, el('h1', {}, title), sub ? el('p', { class: 'muted' }, sub) : null),
+    end.length ? el('div', { class: 'actions' }, ...end) : null);
+}
+
+// Pick one of a few options: [[value, label], …]
+export function picker(options, current, onPick, label) {
+  return el('div', { class: 'pick', role: 'group', 'aria-label': label },
+    options.map(([value, text]) =>
+      el('button', { type: 'button', 'aria-pressed': String(value === current), onclick: () => onPick(value) }, text)));
 }

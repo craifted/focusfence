@@ -6,13 +6,14 @@
   <link rel="stylesheet" href="styles.css">
   <style>
     body { min-height: 100vh; display: grid; place-items: center; }
-    main { width: min(520px, 92vw); padding: 40px 0; display: flex; flex-direction: column; gap: 18px; }
+    main { width: min(540px, 92vw); padding: 40px 0; display: flex; flex-direction: column; gap: 14px; }
+    .block { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
     .site { display: flex; align-items: center; gap: 10px; color: var(--muted); }
     .site img { width: 20px; height: 20px; }
-    h1 { font-size: 30px; }
+    h1 { font-size: 27px; }
     .left { font-variant-numeric: tabular-nums; }
     .back { font-size: 17px; padding: 14px 18px; }
-    details { border-top: 1px solid var(--line); padding-top: 14px; }
+    details.block { display: block; padding: 16px 24px; }
     summary { cursor: pointer; color: var(--muted); }
     .why { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
     textarea { width: 100%; min-height: 70px; resize: vertical; }
@@ -25,12 +26,14 @@
 </head>
 <body>
   <main>
+    <section class="block">
     <div class="site"><img id="icon" alt=""><span id="pattern"></span></div>
     <h1>This site is blocked during focus time</h1>
     <p class="muted"><span id="left" class="left"></span> You've got this.</p>
     <button class="primary back" id="back">← Back to work</button>
+    </section>
 
-    <details id="need">
+    <details id="need" class="block">
       <summary>I need this for work</summary>
       <form class="why" id="form">
         <label for="reason"><strong>What do you need it for?</strong></label>
@@ -39,7 +42,7 @@
           <legend>Unblock for</legend>
           <label class="opt"><input type="radio" name="scope" value="page" checked> Just this page</label>
           <label class="opt"><input type="radio" name="scope" value="10min"> 10 minutes</label>
-          <label class="opt"><input type="radio" name="scope" value="always"> The rest of this session <small>(you'll decide whether it's Work in the session review)</small></label>
+          <label class="opt"><input type="radio" name="scope" value="always"> <span>The rest of this session <small>(you'll sort it for good in the review)</small></span></label>
         </fieldset>
         <button class="primary" type="submit" id="go" disabled></button>
         <p class="hint" id="hint"></p>

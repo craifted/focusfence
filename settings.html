@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>FocusFence: Settings</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .line { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .block-head + .line, .block > div:not(.line) > .line:first-child { border-top: none; padding-top: 0; }
+    .line:last-child { padding-bottom: 0; }
+    .line p + p { font-size: 13px; color: var(--muted); }
+    .line > :last-child { flex: none; }
+    code { font-size: 12px; background: var(--inset); padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+    .facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

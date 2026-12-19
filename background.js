@@ -1,7 +1,13 @@
-// FocusFence service worker: focus sessions, blocking, time tracking, list updates.
-import { hostFromUrl, matchRule, guessCategory, stripHash } from './classify.js';
+// FocusFence service worker: focus sessions, blocking, time tracking, list updates, AI sorting.
+import { hostFromUrl, matchRule, guessCategory, lookupHost, stripHash } from './classify.js';
+import { placeAiSites } from './categories.js';
+import { activityKey, addActivity, summarizeSession } from './stats.js';
+import { checkAi, runAiJob, clearStaleJob } from './ai.js';
 
-const DEFAULTS = { rules: {}, setupDone: false, session: null, lastSession: null, reasonLog: [], snoozed: {} };
+const DEFAULTS = {
+  rules: {}, setupDone: false, session: null, lastSession: null, reasonLog: [], snoozed: {},
+  sessionLog: [], siteInfo: {}, trackTime: true,
+};
 const TEN_MIN = 10 * 60 * 1000;
 const SNOOZE = 60 * 60 * 1000; // "Not now" on the site question waits an hour before asking again
 const BLOCKED_PAGE = chrome.runtime.getURL('blocked.html');
@@ -123,7 +129,7 @@ async function askAboutSite(tabId, url) {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: showSiteQuestion,
-      args: [host, guessCategory(host)],
+      args: [host, lookupHost(state.siteInfo, host)?.list || guessCategory(host)],
     });
   } catch {
     // Some pages (Chrome Web Store, PDFs) don't allow scripts. Skip the question there.
@@ -144,35 +150,54 @@ chrome.webNavigation.onCompleted.addListener((d) => {
 });
 
 // ---------- Time tracking (which site has your attention) ----------
+// Runs all the time, so the Overview page can chart your day, and feeds the running session.
+// Records hold site names and minutes only, and stay in this browser.
 
-function addElapsed(session, now) {
-  const cur = session.current;
-  if (!cur || !cur.host) return;
-  const end = Math.min(now, session.endsAt);
-  const ms = Math.max(0, end - cur.since);
-  session.time[cur.host] = (session.time[cur.host] || 0) + ms;
-}
+const IDLE_AFTER = 5 * 60; // seconds without mouse or keyboard before we stop counting
+const MAX_STEP = 2 * 60 * 1000; // the minute alarm settles often; a longer gap means the laptop slept
 
 async function activeHost() {
   try {
     const win = await chrome.windows.getLastFocused({ populate: true });
     if (!win || !win.focused) return null;
     const tab = win.tabs.find((t) => t.active);
-    return tab && tab.url ? hostFromUrl(tab.url) : null;
+    if (!tab || !tab.url || tab.incognito) return null;
+    const idle = await chrome.idle.queryState(IDLE_AFTER);
+    if (idle === 'locked' || (idle === 'idle' && !tab.audible)) return null;
+    return hostFromUrl(tab.url);
   } catch {
     return null;
   }
 }
 
+// Credits the time since the last check to the site that had focus. Call inside locked().
+async function settleTime(now) {
+  const { focus } = await chrome.storage.session.get('focus');
+  if (!focus || !focus.host) return;
+  const until = Math.min(now, focus.since + MAX_STEP);
+  if (until <= focus.since) return;
+  const { session, trackTime } = await load();
+  if (trackTime) {
+    const key = activityKey(focus.since);
+    const day = (await chrome.storage.local.get({ [key]: {} }))[key];
+    addActivity(day, focus.host, focus.since, until - focus.since);
+    await chrome.storage.local.set({ [key]: day });
+  }
+  if (session) {
+    const ms = Math.min(until, session.endsAt) - Math.max(focus.since, session.startedAt);
+    if (ms > 0) {
+      session.time[focus.host] = (session.time[focus.host] || 0) + ms;
+      await chrome.storage.local.set({ session });
+    }
+  }
+}
+
 function refreshActive() {
   return locked(async () => {
-    const { session } = await load();
-    if (!session) return;
     const now = Date.now();
-    addElapsed(session, now);
+    await settleTime(now);
     const host = await activeHost();
-    session.current = host ? { host, since: now } : null;
-    await chrome.storage.local.set({ session });
+    await chrome.storage.session.set({ focus: host ? { host, since: now } : null });
   });
 }
 
@@ -181,6 +206,23 @@ chrome.tabs.onUpdated.addListener((_id, info, tab) => {
   if (info.url && tab.active) refreshActive();
 });
 chrome.windows.onFocusChanged.addListener(() => refreshActive());
+chrome.idle.setDetectionInterval(IDLE_AFTER);
+chrome.idle.onStateChanged.addListener(() => refreshActive());
+
+// Clearing Chrome's history clears our copies too.
+chrome.history.onVisitRemoved.addListener(async (removed) => {
+  await chrome.storage.session.remove('visits');
+  if (removed.allHistory) await deleteActivity();
+});
+
+function deleteActivity() {
+  return locked(async () => {
+    const all = await chrome.storage.local.get(null);
+    await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('act:')));
+    await chrome.storage.session.remove('focus');
+    return { ok: true };
+  });
+}
 
 // ---------- Sessions ----------
 
@@ -211,7 +253,6 @@ async function startSession(minutes) {
         unblocks: [],
         pendingAlways: [],
         time: {},
-        current: null,
       },
     });
     return true;
@@ -219,7 +260,6 @@ async function startSession(minutes) {
   if (!started) return;
   const { session } = await load();
   await chrome.alarms.create('session-end', { when: session.endsAt });
-  await chrome.alarms.create('tick', { periodInMinutes: 1 });
   await updateBadge();
   // Close the door on distractions that are already open.
   const tabs = await chrome.tabs.query({});
@@ -229,19 +269,18 @@ async function startSession(minutes) {
 
 async function endSession(early) {
   const ended = await locked(async () => {
-    const { session } = await load();
-    if (!session) return false;
     const now = Date.now();
-    addElapsed(session, now);
-    session.current = null;
-    await chrome.storage.local.set({
-      session: null,
-      lastSession: { ...session, endedAt: Math.min(now, session.endsAt), early: !!early, reviewed: false },
-    });
+    await settleTime(now);
+    const { session, sessionLog } = await load();
+    if (!session) return false;
+    const { focus } = await chrome.storage.session.get('focus');
+    if (focus) await chrome.storage.session.set({ focus: { ...focus, since: now } });
+    const lastSession = { ...session, endedAt: Math.min(now, session.endsAt), early: !!early, reviewed: false };
+    sessionLog.push(summarizeSession(lastSession));
+    await chrome.storage.local.set({ session: null, lastSession, sessionLog: sessionLog.slice(-500) });
     return true;
   });
   await chrome.alarms.clear('session-end');
-  await chrome.alarms.clear('tick');
   await updateBadge();
   if (ended) await chrome.tabs.create({ url: 'review.html' });
 }
@@ -258,11 +297,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
 // After a browser restart, finish or resume whatever session was running.
 async function resume() {
+  await chrome.alarms.create('tick', { periodInMinutes: 1 });
   const { session } = await load();
   if (!session) return updateBadge();
   if (Date.now() >= session.endsAt) return endSession(false);
   await chrome.alarms.create('session-end', { when: session.endsAt });
-  await chrome.alarms.create('tick', { periodInMinutes: 1 });
   await updateBadge();
 }
 chrome.runtime.onStartup.addListener(resume);
@@ -292,6 +331,29 @@ async function unblock({ url, pattern, reason, scope }) {
   });
 }
 
+// New AI answers go straight onto your lists. (Before first-run setup is saved there are no
+// lists yet, so the setup page places them itself.)
+async function saveAiResults(results) {
+  return locked(async () => {
+    const { siteInfo, rules, setupDone } = await load();
+    for (const site of Object.keys(results)) if (siteInfo[site]?.by === 'you') delete results[site];
+    Object.assign(siteInfo, results);
+    const patch = { siteInfo };
+    if (setupDone) patch.rules = { ...rules, ...placeAiSites(rules, results) };
+    await chrome.storage.local.set(patch);
+  });
+}
+
+// Earlier versions kept AI answers as suggestions to accept. Put any still waiting on the lists, once.
+function placeWaitingSuggestions() {
+  return locked(async () => {
+    const { aiPlaced } = await chrome.storage.local.get({ aiPlaced: false });
+    const { siteInfo, rules, setupDone } = await load();
+    if (aiPlaced || !setupDone) return;
+    await chrome.storage.local.set({ rules: { ...rules, ...placeAiSites(rules, siteInfo) }, aiPlaced: true });
+  });
+}
+
 async function setRules({ rules = {}, remove = [], replace = false, setupDone }) {
   return locked(async () => {
     const state = await load();
@@ -312,6 +374,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'end': await endSession(true); return { ok: true };
       case 'unblock': return unblock(msg);
       case 'setRules': return setRules(msg);
+      case 'deleteActivity': return deleteActivity();
+      case 'aiCheck': return checkAi();
+      case 'aiSort': return runAiJob({ hosts: msg.hosts, unsure: msg.unsure, tool: msg.tool, save: saveAiResults });
       case 'markReviewed':
         return locked(async () => {
           const { lastSession } = await load();
@@ -347,6 +412,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   handle().then(reply, (e) => reply({ ok: false, error: String(e) }));
   return true; // reply asynchronously
 });
+
+clearStaleJob();
+placeWaitingSuggestions();
 
 // ---------- Site question (injected into the page; must be self-contained) ----------
 
