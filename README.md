@@ -10,7 +10,7 @@ Simplified Chinese (简体中文).
 ## Install (about 2 minutes)
 
 1. Download this repository: the green **Code** button → **Download ZIP** (then unzip it),
-   or `git clone https://github.com/yuxuanliii/focusfence.git`.
+   or `git clone https://github.com/craifted/focusfence.git`.
 2. Open `chrome://extensions` in Chrome (Edge, Brave and Arc also work).
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the `focusfence` folder.
